@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SentimentVeryDissatisfied
@@ -75,6 +76,42 @@ fun GameOverlays(
                     }
                 }
 
+                // Ball Count Selector: 1 (default), 2, 3, 4
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RadioButtonChecked,
+                        contentDescription = null,
+                        tint = Color(0xFFF59E0B),
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 2, 3, 4).forEach { count ->
+                            val selected = s.ballCount == count
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(
+                                        color = if (selected) Color(0xFF38BDF8) else Color(0xFF0E131F),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onUpdateSettings(s.copy(ballCount = count)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = count.toString(),
+                                    color = if (selected) Color(0xFF090D16) else Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
                 // Infinite / Zen Mode (∞)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(36.dp))
