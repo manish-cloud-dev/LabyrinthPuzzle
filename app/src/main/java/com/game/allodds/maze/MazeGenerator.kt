@@ -13,10 +13,16 @@ import kotlin.random.Random
 object MazeGenerator {
     private const val TWO_PI = (2.0 * PI).toFloat()
 
-    fun generate(screenWidthPx: Float, level: Int): MazeGeometry {
+    fun generate(screenWidthPx: Float, level: Int, totalBallCount: Int = 1): MazeGeometry {
         val ringCount = (4 + ((level - 1) / 3)).coerceIn(4, 6)
-        val oddCount = (2 + ((level - 1) / 2)).coerceIn(2, 5)
-        val evenCount = (1 + (level / 2)).coerceIn(1, 4)
+        val clampedTotal = totalBallCount.coerceIn(1, 4)
+        val oddCount = when (clampedTotal) {
+            1 -> 1
+            2 -> 1
+            3 -> 2
+            else -> 2
+        }
+        val evenCount = clampedTotal - oddCount
 
         val dims = MazeGeometry.calculateDimensions(screenWidthPx, ringCount, oddCount)
         val ballDiameter = dims.ballRadius * 2f
@@ -28,14 +34,12 @@ object MazeGenerator {
         val openInner = Array(ringCount) { BooleanArray(sectors) }
         val openCW = Array(ringCount) { BooleanArray(sectors) }
 
-        // Open 1 entry from center chamber into ring 0
         val entrySector = Random.nextInt(sectors)
         openInner[0][entrySector] = true
 
-        // Depth-first spanning tree starting from (0, entrySector) guarantees 100% solvability
         fun carve(r: Int, s: Int) {
             visited[r][s] = true
-            val dirs = listOf(0, 1, 2, 3).shuffled() // 0=out, 1=in, 2=CW, 3=CCW
+            val dirs = listOf(0, 1, 2, 3).shuffled()
             for (d in dirs) {
                 when (d) {
                     0 -> if (r + 1 < ringCount && !visited[r + 1][s]) {
@@ -65,7 +69,6 @@ object MazeGenerator {
         }
         carve(0, entrySector)
 
-        // Add 1 extra loop per outer ring for maneuvering around even balls
         for (r in 1 until ringCount) {
             val s = Random.nextInt(sectors)
             openCW[r][s] = true
