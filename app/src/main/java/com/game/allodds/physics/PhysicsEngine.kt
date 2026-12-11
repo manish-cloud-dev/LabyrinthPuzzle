@@ -18,9 +18,9 @@ data class PhysicsStepResult(
 )
 
 class PhysicsEngine {
-    private val restitution = 0.38f
-    private val rollingDrag = 0.985f
-    private val gravityScale = 950f
+    private val restitution = 0.42f
+    private val rollingDrag = 0.992f
+    private val gravityScale = 2400f
 
     fun step(
         ballsInput: List<Ball>,
@@ -30,7 +30,7 @@ class PhysicsEngine {
         dtSec: Float
     ): PhysicsStepResult {
         val dt = dtSec.coerceIn(0.001f, 0.033f)
-        val subSteps = 3
+        val subSteps = 4
         val subDt = dt / subSteps
 
         val balls = ballsInput.map { it.copy() }
@@ -50,7 +50,6 @@ class PhysicsEngine {
                 val speed = hypot(b.vx, b.vy)
                 if (speed > maxRoll) maxRoll = speed
 
-                // 1. Concentric Ring Wall Collisions
                 val dist = hypot(b.x, b.y).coerceAtLeast(0.0001f)
                 val angle = MazeGenerator.normalizeAngle(atan2(b.y, b.x))
                 val nx = b.x / dist
@@ -62,7 +61,7 @@ class PhysicsEngine {
                     val diff = dist - ring.radius
                     if (kotlin.math.abs(diff) < minDist) {
                         val inGap = ring.gaps.any {
-                            MazeGenerator.angularDistance(angle, it.centerAngleRad) <= (it.halfSweepRad - (b.radius * 0.25f / ring.radius))
+                            MazeGenerator.angularDistance(angle, it.centerAngleRad) <= (it.halfSweepRad - (b.radius * 0.20f / ring.radius))
                         }
                         if (!inGap) {
                             val sign = if (diff >= 0f) 1f else -1f
@@ -77,13 +76,10 @@ class PhysicsEngine {
                                 b.vx -= (1f + restitution) * vn * nx
                                 b.vy -= (1f + restitution) * vn * ny
                             }
-                            val tangentSpeed = hypot(b.vx - (b.vx * nx + b.vy * ny) * nx, b.vy - (b.vx * nx + b.vy * ny) * ny)
-                            if (tangentSpeed > maxSlide) maxSlide = tangentSpeed
                         }
                     }
                 }
 
-                // 2. Radial Divider Wall Collisions
                 for (rw in maze.radialWalls) {
                     val wx = cos(rw.angleRad)
                     val wy = sin(rw.angleRad)
@@ -106,15 +102,11 @@ class PhysicsEngine {
                                 b.vx -= (1f + restitution) * vn * perpNx
                                 b.vy -= (1f + restitution) * vn * perpNy
                             }
-                            val slide = kotlin.math.abs(b.vx * wx + b.vy * wy)
-                            if (slide > maxSlide) maxSlide = slide
                         }
                     }
                 }
 
-                // 3. Center Goal Chamber Check
-                val newDist = hypot(b.x, b.y)
-                if (newDist <= maze.centerChamberRadius - b.radius * 0.45f) {
+                if (hypot(b.x, b.y) <= maze.centerChamberRadius - b.radius * 0.45f) {
                     if (!b.inGoal) {
                         b.inGoal = true
                         if (b.isOdd) oddScored++ else evenFailed = true
@@ -122,7 +114,6 @@ class PhysicsEngine {
                 }
             }
 
-            // 4. Ball-to-Ball Elastic Collisions
             for (i in 0 until balls.size) {
                 for (j in i + 1 until balls.size) {
                     val a = balls[i]
@@ -157,13 +148,6 @@ class PhysicsEngine {
             }
         }
 
-        return PhysicsStepResult(
-            balls = balls,
-            maxRollingSpeed = maxRoll,
-            maxWallSlideSpeed = maxSlide,
-            maxImpactSpeed = maxImpact,
-            oddScoredCount = oddScored,
-            evenEnteredGoal = evenFailed
-        )
+        return PhysicsStepResult(balls, maxRoll, maxSlide, maxImpact, oddScored, evenFailed)
     }
 }
