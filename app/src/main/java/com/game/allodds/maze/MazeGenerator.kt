@@ -20,55 +20,78 @@ object MazeGenerator {
 
         val dims = MazeGeometry.calculateDimensions(screenWidthPx, ringCount, oddCount)
         val ballDiameter = dims.ballRadius * 2f
-        val gapArcWidth = 1.5f * ballDiameter
+        val gapArcWidth = 1.65f * ballDiameter
 
-        // Spanning-tree sectors per ring (4 sectors per track)
         val sectors = 4
         val sectorAngle = TWO_PI / sectors
-        val rings = mutableListOf<RingWall>()
-        val radialWalls = mutableListOf<RadialWall>()
+        val visited = Array(ringCount) { BooleanArray(sectors) }
+        val openInner = Array(ringCount) { BooleanArray(sectors) }
+        val openCW = Array(ringCount) { BooleanArray(sectors) }
 
-        // Build from center outward (ringIndex 0 = inner goal boundary, ringCount = outer rim)
-        for (i in 0 until ringCount) {
-            val r = dims.centerChamberRadius + i * dims.trackWidth
-            val halfSweep = (gapArcWidth / (2f * r)).coerceAtMost(0.42f)
-            // Safe angular clearance = 1 ball diameter along arc + halfSweep
-            val minWallClearance = (ballDiameter / r) + halfSweep
+        // Open 1 entry from center chamber into ring 0
+        val entrySector = Random.nextInt(sectors)
+        openInner[0][entrySector] = true
 
-            val primarySector = Random.nextInt(sectors)
-            val gap1Angle = normalizeAngle(primarySector * sectorAngle + sectorAngle * 0.5f)
-            val gaps = mutableListOf(ArcGap(gap1Angle, halfSweep))
-
-            // Add secondary opening in outer tracks for alternate routing
-            if (i >= 2 && Random.nextBoolean()) {
-                val oppSector = (primarySector + 2) % sectors
-                val gap2Angle = normalizeAngle(oppSector * sectorAngle + sectorAngle * 0.5f)
-                gaps.add(ArcGap(gap2Angle, halfSweep))
-            }
-            rings.add(RingWall(radius = r, gaps = gaps))
-
-            // Place 1 to 2 radial walls in this track to create dead-end parking alcoves
-            val rInner = r
-            val rOuter = r + dims.trackWidth
-            val wallCandidates = (0 until sectors).map { normalizeAngle(it * sectorAngle) }
-            var placed = 0
-            for (candAngle in wallCandidates.shuffled()) {
-                if (placed >= 2) break
-                val safeFromThisRing = gaps.all { angularDistance(candAngle, it.centerAngleRad) >= minWallClearance }
-                val prevGaps = if (i > 0) rings[i - 1].gaps else emptyList()
-                val safeFromInnerRing = prevGaps.all {
-                    angularDistance(candAngle, it.centerAngleRad) >= (ballDiameter / rInner) + it.halfSweepRad
-                }
-                if (safeFromThisRing && safeFromInnerRing) {
-                    radialWalls.add(RadialWall(candAngle, rInner, rOuter))
-                    placed++
+        // Depth-first spanning tree starting from (0, entrySector) guarantees 100% solvability
+        fun carve(r: Int, s: Int) {
+            visited[r][s] = true
+            val dirs = listOf(0, 1, 2, 3).shuffled() // 0=out, 1=in, 2=CW, 3=CCW
+            for (d in dirs) {
+                when (d) {
+                    0 -> if (r + 1 < ringCount && !visited[r + 1][s]) {
+                        openInner[r + 1][s] = true
+                        carve(r + 1, s)
+                    }
+                    1 -> if (r - 1 >= 0 && !visited[r - 1][s]) {
+                        openInner[r][s] = true
+                        carve(r - 1, s)
+                    }
+                    2 -> {
+                        val ns = (s + 1) % sectors
+                        if (!visited[r][ns]) {
+                            openCW[r][s] = true
+                            carve(r, ns)
+                        }
+                    }
+                    3 -> {
+                        val ps = (s + sectors - 1) % sectors
+                        if (!visited[r][ps]) {
+                            openCW[r][ps] = true
+                            carve(r, ps)
+                        }
+                    }
                 }
             }
         }
-        // Solid outer boundary ring (no gaps)
+        carve(0, entrySector)
+
+        // Add 1 extra loop per outer ring for maneuvering around even balls
+        for (r in 1 until ringCount) {
+            val s = Random.nextInt(sectors)
+            openCW[r][s] = true
+        }
+
+        val rings = mutableListOf<RingWall>()
+        val radialWalls = mutableListOf<RadialWall>()
+
+        for (r in 0 until ringCount) {
+            val radius = dims.centerChamberRadius + r * dims.trackWidth
+            val halfSweep = (gapArcWidth / (2f * radius)).coerceAtMost(0.45f)
+            val gaps = mutableListOf<ArcGap>()
+            for (s in 0 until sectors) {
+                if (openInner[r][s]) {
+                    gaps.add(ArcGap(normalizeAngle((s + 0.5f) * sectorAngle), halfSweep))
+                }
+                if (!openCW[r][s]) {
+                    val wallAngle = normalizeAngle((s + 1) * sectorAngle)
+                    radialWalls.add(RadialWall(wallAngle, radius, radius + dims.trackWidth))
+                }
+            }
+            rings.add(RingWall(radius = radius, gaps = gaps))
+        }
         rings.add(RingWall(radius = dims.diskRadius, gaps = emptyList()))
 
-        val balls = spawnBalls(dims, ringCount, oddCount, evenCount, radialWalls)
+        val balls = spawnBalls(dims, ringCount, oddCount, evenCount, sectors, sectorAngle)
         return MazeGeometry(
             diskRadius = dims.diskRadius,
             centerChamberRadius = dims.centerChamberRadius,
@@ -87,37 +110,33 @@ object MazeGenerator {
         ringCount: Int,
         oddCount: Int,
         evenCount: Int,
-        radialWalls: List<RadialWall>
+        sectors: Int,
+        sectorAngle: Float
     ): List<Ball> {
         val numbers = mutableListOf<Pair<Int, Boolean>>()
         repeat(oddCount) { numbers.add((it * 2 + 1) to true) }
         repeat(evenCount) { numbers.add(((it + 1) * 2) to false) }
         numbers.shuffle()
 
-        val balls = mutableListOf<Ball>()
-        val outerTracks = (maxOf(1, ringCount - 2) until ringCount).toList()
+        val cells = mutableListOf<Pair<Int, Int>>()
+        for (r in maxOf(1, ringCount - 2) until ringCount) {
+            for (s in 0 until sectors) cells.add(r to s)
+        }
+        cells.shuffle()
 
-        numbers.forEachIndexed { idx, (num, isOdd) ->
-            val trackIdx = outerTracks[idx % outerTracks.size]
-            val trackMidR = dims.centerChamberRadius + (trackIdx + 0.5f) * dims.trackWidth
-            var angle = normalizeAngle((idx * TWO_PI / numbers.size) + 0.35f)
-            // Nudge away from any radial wall in this track
-            val trackWalls = radialWalls.filter { it.innerRadius <= trackMidR && it.outerRadius >= trackMidR }
-            if (trackWalls.any { angularDistance(angle, it.angleRad) < (dims.ballRadius * 1.5f / trackMidR) }) {
-                angle = normalizeAngle(angle + 0.45f)
-            }
-            balls.add(
-                Ball(
-                    id = idx,
-                    number = num,
-                    isOdd = isOdd,
-                    x = trackMidR * cos(angle),
-                    y = trackMidR * sin(angle),
-                    radius = dims.ballRadius
-                )
+        return numbers.mapIndexed { idx, (num, isOdd) ->
+            val (r, s) = cells[idx % cells.size]
+            val midR = dims.centerChamberRadius + (r + 0.5f) * dims.trackWidth
+            val angle = normalizeAngle((s + 0.5f) * sectorAngle)
+            Ball(
+                id = idx,
+                number = num,
+                isOdd = isOdd,
+                x = midR * cos(angle),
+                y = midR * sin(angle),
+                radius = dims.ballRadius
             )
         }
-        return balls
     }
 
     fun normalizeAngle(rad: Float): Float {
