@@ -32,9 +32,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadLevel(level: Int) {
         if (lastScreenWidthPx <= 0f) return
-        val maze = MazeGenerator.generate(lastScreenWidthPx, level)
+        val settings = _uiState.value.settings
+        val maze = MazeGenerator.generate(lastScreenWidthPx, level, settings.ballCount)
         val oddCount = maze.initialBalls.count { it.isOdd }
-        val timer = computeInitialTimer(maze.ringCount, oddCount, _uiState.value.settings)
+        val timer = computeInitialTimer(maze.ringCount, oddCount, settings)
         audioHaptics.stopLoops()
         _uiState.update {
             it.copy(
@@ -121,17 +122,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(newSettings: GameSettings) {
-        val state = _uiState.value
-        val maze = state.maze
-        val oddCount = maze?.initialBalls?.count { it.isOdd } ?: 2
-        val rings = maze?.ringCount ?: 4
-        val newTimer = computeInitialTimer(rings, oddCount, newSettings)
-        _uiState.update {
-            it.copy(
-                settings = newSettings,
-                timeRemainingSec = newTimer,
-                totalTimeSec = newTimer
-            )
+        val prevBallCount = _uiState.value.settings.ballCount
+        _uiState.update { it.copy(settings = newSettings) }
+        if (newSettings.ballCount != prevBallCount) {
+            loadLevel(_uiState.value.level)
+        } else {
+            val state = _uiState.value
+            val oddCount = state.maze?.initialBalls?.count { it.isOdd } ?: 1
+            val rings = state.maze?.ringCount ?: 4
+            val newTimer = computeInitialTimer(rings, oddCount, newSettings)
+            _uiState.update { it.copy(timeRemainingSec = newTimer, totalTimeSec = newTimer) }
         }
     }
 
@@ -147,4 +147,3 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 }
-
