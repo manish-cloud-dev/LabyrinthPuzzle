@@ -1,24 +1,11 @@
 package com.game.allodds.model
 
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.sqrt
 
-data class ArcGap(
-    val centerAngleRad: Float,
-    val halfSweepRad: Float
-)
-
-data class RadialWall(
-    val angleRad: Float,
-    val innerRadius: Float,
-    val outerRadius: Float
-)
-
-data class RingWall(
-    val radius: Float,
-    val gaps: List<ArcGap>
-)
+data class ArcGap(val centerAngleRad: Float, val halfSweepRad: Float)
+data class RadialWall(val angleRad: Float, val innerRadius: Float, val outerRadius: Float)
+data class RingWall(val radius: Float, val gaps: List<ArcGap>)
 
 data class Ball(
     val id: Int,
@@ -45,15 +32,11 @@ data class MazeGeometry(
 ) {
     companion object {
         fun calculateDimensions(screenWidthPx: Float, ringCount: Int, oddCount: Int): Dimensions {
-            val diskDiameter = 0.90f * screenWidthPx
-            val diskRadius = diskDiameter / 2f
-            // Reserve 25% of diskRadius for center chamber, scaled up if many odd balls
+            val diskRadius = (0.90f * screenWidthPx) / 2f
             val approxTrackWidth = (diskRadius * 0.72f) / ringCount
-            val ballDiameter = 0.75f * approxTrackWidth
-            val ballRadius = ballDiameter / 2f
+            val ballRadius = (0.75f * approxTrackWidth) / 2f
             val ballArea = (PI * ballRadius * ballRadius).toFloat()
-            val minGoalArea = 1.5f * oddCount * ballArea
-            val minGoalRadius = sqrt(minGoalArea / PI.toFloat())
+            val minGoalRadius = sqrt((1.5f * oddCount * ballArea) / PI.toFloat())
             val centerChamberRadius = maxOf(diskRadius * 0.24f, minGoalRadius + ballRadius * 0.6f)
             val actualTrackWidth = (diskRadius - centerChamberRadius) / ringCount
             val actualBallRadius = (0.75f * actualTrackWidth) / 2f
@@ -79,10 +62,11 @@ data class MazeGeometry(
 enum class GameStatus { PLAYING, PAUSED, WON, LOST }
 
 data class GameSettings(
+    val ballCount: Int = 1,
     val customTimerEnabled: Boolean = false,
     val customTimerSeconds: Int = 60,
     val infiniteZenMode: Boolean = false,
-    val soundEnabled: Boolean = true,
+    val soundEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val tiltSensitivity: Float = 1.0f
 )
